@@ -10,7 +10,9 @@ next:
 
 我们为标准库 `net/http` 的 `(*Transport).RoundTrip` 写一个只打印日志的 hook。程序发出一次 HTTP 请求，分别用普通 `go build` 和 `otel go build` 构建，再比较输出。
 
-开始前请先[安装 `otel`](../index.md#安装)，并确认 `otel version` 可以运行。Go 和 OpenTelemetry 的要求见[兼容性](../user/compatibility.md)。如果 SDK 兼容性表尚未列出你的工具版本，请打开 [`pkg/go.mod`](https://github.com/alibaba/loongsuite-go/blob/main/pkg/go.mod)，切换到 `otel version` 显示的标签或提交，使用其中声明的 `go.opentelemetry.io/otel/sdk` 版本。由源码构建时，直接查看所用源码版本中的该文件。不要用 `main` 中的版本搭配其他工具版本。
+不要用 `main` 中的版本搭配其他工具版本。
+
+> 这些步骤已对照 `otel` v1.15.0 与 Go 1.25.0 验证（2026 年 11 月）。
 
 ## 1. 准备目录
 

@@ -33,7 +33,3 @@ The [User Guide](../index.md) shows how to use `otel`, while the [Developer Guid
 ## Diagrams
 
 Pages 1–6 include seven looping diagrams; page 2 has separate diagrams for packages and for go.mod. Reduced-motion and print modes show the final stage; the full sequence is also explained in the text.
-
-## Community resources
-
-The community-maintained [LoongSuite Go Guide](https://qinghua362330.github.io/loongsuite-go-guide/?lang=en) (English and Simplified Chinese) provides interactive diagrams and exercises. It is maintained independently of the official documentation and is optional for this guide.

@@ -10,7 +10,9 @@ next:
 
 We'll write a hook for `(*Transport).RoundTrip` in the standard library's `net/http` that only prints logs. The program sends one HTTP request; we build it with plain `go build` and with `otel go build`, then compare the output.
 
-Before starting, [install `otel`](../index.md#installation) and make sure `otel version` works. Check [Compatibility](../user/compatibility.md) for Go and OpenTelemetry requirements. If your tool release isn't listed in the SDK compatibility table, open [`pkg/go.mod`](https://github.com/alibaba/loongsuite-go/blob/main/pkg/go.mod), switch to the tag or commit reported by `otel version`, and use the `go.opentelemetry.io/otel/sdk` version declared there. For a source build, read that file at the revision you built. Don't use the version from `main` for a different tool release.
+Don't use the version from `main` for a different tool release.
+
+> These steps were verified against `otel` v1.15.0 on Go 1.25.0 (November 2026).
 
 ## 1. Directory layout
 

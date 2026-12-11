@@ -111,7 +111,6 @@ spec:
         fsGroup: 10001
         runAsGroup: 10001
         runAsUser: 10001
-      serviceAccount: opentelemetry-demo-jaeger
       serviceAccountName: opentelemetry-demo-jaeger
       terminationGracePeriodSeconds: 30
 ---

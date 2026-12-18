@@ -24,6 +24,9 @@ import (
 
 //go:linkname grpcClientNewStreamOnEnter google.golang.org/grpc.grpcClientNewStreamOnEnter
 func grpcClientNewStreamOnEnter(call api.CallContext, cc *grpc.ClientConn, ctx context.Context, desc *grpc.StreamDesc, method string, opts ...grpc.CallOption) {
+	if !grpcEnabler.Enable() {
+		return
+	}
 	var stream_filter bool
 	stream_filter = true
 	ctx = context.WithValue(ctx, "stream_filter", &stream_filter)

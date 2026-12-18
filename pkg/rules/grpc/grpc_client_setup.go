@@ -16,6 +16,7 @@ package grpc
 
 import (
 	"context"
+	"sync/atomic"
 	_ "unsafe"
 
 	"github.com/alibaba/loongsuite-go/pkg/api"
@@ -44,7 +45,7 @@ func grpcClientOnExit(call api.CallContext, cc *grpc.ClientConn, err error) {
 }
 
 type clientHandler struct {
-	serverAddr string
+	serverAddr atomic.Pointer[string]
 	*grpcOtelConfig
 }
 
@@ -61,9 +62,13 @@ func (h *clientHandler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) cont
 	if info.FullMethodName == grpcTraceExporterPath || info.FullMethodName == grpcMetricExporterPath {
 		return ctx
 	}
+	var serverAddr string
+	if p := h.serverAddr.Load(); p != nil {
+		serverAddr = *p
+	}
 	nCtx := grpcClientInstrument.Start(ctx, grpcRequest{
 		methodName:    info.FullMethodName,
-		serverAddress: h.serverAddr,
+		serverAddress: serverAddr,
 	})
 	gCtx := gRPCContext{
 		methodName: info.FullMethodName,
@@ -79,7 +84,10 @@ func (h *clientHandler) HandleRPC(ctx context.Context, rs stats.RPCStats) {
 
 // TagConn can attach some information to the given context.
 func (h *clientHandler) TagConn(ctx context.Context, info *stats.ConnTagInfo) context.Context {
-	h.serverAddr = info.RemoteAddr.String()
+	if info != nil && info.RemoteAddr != nil {
+		addr := info.RemoteAddr.String()
+		h.serverAddr.Store(&addr)
+	}
 	return ctx
 }
 

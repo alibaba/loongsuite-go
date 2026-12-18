@@ -16,6 +16,7 @@ package grpc
 
 import (
 	"context"
+	"sync/atomic"
 	_ "unsafe"
 
 	"github.com/alibaba/loongsuite-go/pkg/api"
@@ -25,6 +26,9 @@ import (
 
 //go:linkname grpcNewClientOnEnter google.golang.org/grpc.grpcNewClientOnEnter
 func grpcNewClientOnEnter(call api.CallContext, target string, opts ...grpc.DialOption) {
+	if !grpcEnabler.Enable() {
+		return
+	}
 	h := grpc.WithStatsHandler(NewClientNewHandler())
 	var opt []grpc.DialOption
 	opt = append(opt, h)
@@ -38,7 +42,7 @@ func grpcNewClientOnExit(call api.CallContext, cc *grpc.ClientConn, err error) {
 }
 
 type clientNewHandler struct {
-	serverAddr string
+	serverAddr atomic.Pointer[string]
 	*grpcOtelConfig
 }
 
@@ -59,9 +63,13 @@ func (h *clientNewHandler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) c
 	if filter != nil && *filter {
 		return ctx
 	}
+	var serverAddr string
+	if p := h.serverAddr.Load(); p != nil {
+		serverAddr = *p
+	}
 	nCtx := grpcClientInstrument.Start(ctx, grpcRequest{
 		methodName:    info.FullMethodName,
-		serverAddress: h.serverAddr,
+		serverAddress: serverAddr,
 	})
 	gCtx := gRPCContext{
 		methodName: info.FullMethodName,
@@ -76,7 +84,10 @@ func (h *clientNewHandler) HandleRPC(ctx context.Context, rs stats.RPCStats) {
 
 // TagConn can attach some information to the given context.
 func (h *clientNewHandler) TagConn(ctx context.Context, info *stats.ConnTagInfo) context.Context {
-	h.serverAddr = info.RemoteAddr.String()
+	if info != nil && info.RemoteAddr != nil {
+		addr := info.RemoteAddr.String()
+		h.serverAddr.Store(&addr)
+	}
 	return ctx
 }
 

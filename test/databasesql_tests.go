@@ -37,7 +37,7 @@ func TestMySql5x(t *testing.T, env ...string) {
 	RunGoBuild(t, "go", "build")
 	env = append(env, "MYSQL_PORT="+mysqlPort.Port())
 	env = append(env, "OTEL_INSTRUMENTATION_DB_EXPERIMENTAL_ENABLE=true")
-	RunApp(t, "mysql", env...)
+	runDatabaseSQLMySQLApp(t, env...)
 }
 
 func TestMySql8x(t *testing.T, env ...string) {
@@ -47,7 +47,20 @@ func TestMySql8x(t *testing.T, env ...string) {
 	RunGoBuild(t, "go", "build")
 	env = append(env, "MYSQL_PORT="+mysqlPort.Port())
 	env = append(env, "OTEL_INSTRUMENTATION_DB_EXPERIMENTAL_ENABLE=true")
-	RunApp(t, "mysql", env...)
+	runDatabaseSQLMySQLApp(t, env...)
+}
+
+// runDatabaseSQLMySQLApp runs the instrumented binary twice: once with
+// databasesql explicitly enabled, once disabled (separate process; enabler is
+// fixed at package init).
+func runDatabaseSQLMySQLApp(t *testing.T, env ...string) {
+	enabledEnv := append([]string{}, env...)
+	enabledEnv = append(enabledEnv, "OTEL_INSTRUMENTATION_DATABASESQL_ENABLED=true")
+	RunApp(t, "mysql", enabledEnv...)
+
+	disabledEnv := append([]string{}, env...)
+	disabledEnv = append(disabledEnv, "OTEL_INSTRUMENTATION_DATABASESQL_ENABLED=false")
+	RunApp(t, "mysql", disabledEnv...)
 }
 
 func init5xMySqlContainer() (testcontainers.Container, nat.Port) {

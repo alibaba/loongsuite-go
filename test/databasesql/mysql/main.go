@@ -32,7 +32,11 @@ func main() {
 	dbTransaction()
 
 	dbOpenDBPortPreserve()
+	dbOpenDBDSNSecrecy()
+	dbOpenDBDefaultAddr()
+	dbOpenDBNoOpsNoSpans()
 	dbOpenAuthorityOverride()
+	dbOpenAuthorityUnixSocket()
 	dbOpenPath()
 	dbOpenDBPath()
 }

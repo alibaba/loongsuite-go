@@ -20,6 +20,7 @@ import (
 	"log"
 	"os"
 	"reflect"
+	"strings"
 
 	"github.com/alibaba/loongsuite-go/pkg/testaccess"
 	"github.com/alibaba/loongsuite-go/test/verifier"
@@ -270,6 +271,20 @@ func dbOpenDBDisabled() {
 	verifier.Assert(dbInjected(db, "DSN") == "",
 		"DSN should be empty when disabled, got %q", dbInjected(db, "DSN"))
 
+	// sql.Open path must also stay metadata-empty when disabled.
+	dsn := "test:test@tcp(127.0.0.1:" + mysqlPort() + ")/test"
+	dbOpen, err := sql.Open("mysql", dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer dbOpen.Close()
+	verifier.Assert(dbInjected(dbOpen, "DriverName") == "",
+		"Open DriverName should be empty when disabled, got %q", dbInjected(dbOpen, "DriverName"))
+	verifier.Assert(dbInjected(dbOpen, "Endpoint") == "",
+		"Open Endpoint should be empty when disabled, got %q", dbInjected(dbOpen, "Endpoint"))
+	verifier.Assert(dbInjected(dbOpen, "DSN") == "",
+		"Open DSN should be empty when disabled, got %q", dbInjected(dbOpen, "DSN"))
+
 	ctx := context.Background()
 	if err := db.PingContext(ctx); err != nil {
 		log.Fatal(err)
@@ -289,4 +304,99 @@ func dbOpenDBDisabled() {
 	afterMetrics := totalDBMetricCount(dbMetricCountByOp())
 	verifier.Assert(afterMetrics == beforeMetrics,
 		"expected no new db metrics when disabled, before=%d after=%d", beforeMetrics, afterMetrics)
+}
+
+// dbOpenDBNoOpsNoSpans ensures OpenDB/Open themselves create no spans or metrics.
+func dbOpenDBNoOpsNoSpans() {
+	beforeSpans := testaccess.GetTestSpans().(*tracetest.SpanStubs)
+	beforeLen := len(*beforeSpans)
+	beforeMetrics := totalDBMetricCount(dbMetricCountByOp())
+
+	cfg := mysql.NewConfig()
+	cfg.User = "test"
+	cfg.Passwd = "secret-password"
+	cfg.Net = "tcp"
+	cfg.Addr = "127.0.0.1:4000"
+	cfg.DBName = "test"
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+
+	dsn := "test:secret-password@tcp(localhost)/test"
+	db2, err := sql.Open("mysql", dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db2.Close()
+
+	spans := testaccess.GetTestSpans().(*tracetest.SpanStubs)
+	verifier.Assert(len(*spans) == beforeLen,
+		"Open/OpenDB must not create spans, before=%d after=%d", beforeLen, len(*spans))
+	afterMetrics := totalDBMetricCount(dbMetricCountByOp())
+	verifier.Assert(afterMetrics == beforeMetrics,
+		"Open/OpenDB must not create metrics, before=%d after=%d", beforeMetrics, afterMetrics)
+}
+
+// dbOpenDBDSNSecrecy ensures credentials never land in injected DSN on OpenDB path.
+func dbOpenDBDSNSecrecy() {
+	cfg := mysql.NewConfig()
+	cfg.User = "test"
+	cfg.Passwd = "super-secret"
+	cfg.Net = "tcp"
+	cfg.Addr = "127.0.0.1:4000"
+	cfg.DBName = "test"
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+
+	dsn := dbInjected(db, "DSN")
+	verifier.Assert(dsn == "", "OpenDB DSN must be empty, got %q", dsn)
+	verifier.Assert(!strings.Contains(dsn, "super-secret"),
+		"OpenDB DSN must not contain password")
+	verifier.Assert(dbInjected(db, "DriverName") == "mysql", "DriverName=%q", dbInjected(db, "DriverName"))
+	verifier.Assert(dbInjected(db, "Endpoint") == "127.0.0.1:4000",
+		"Endpoint=%q", dbInjected(db, "Endpoint"))
+}
+
+// dbOpenDBDefaultAddr documents mysql.NewConnector normalizing empty Addr.
+func dbOpenDBDefaultAddr() {
+	cfg := mysql.NewConfig()
+	cfg.User = "test"
+	cfg.Passwd = "test"
+	cfg.Net = "tcp"
+	cfg.Addr = "" // driver normalizes to 127.0.0.1:3306
+	cfg.DBName = "test"
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+
+	verifier.Assert(dbInjected(db, "DriverName") == "mysql",
+		"DriverName=%q, want mysql", dbInjected(db, "DriverName"))
+	verifier.Assert(dbInjected(db, "Endpoint") == "127.0.0.1:3306",
+		"Endpoint=%q, want driver-normalized 127.0.0.1:3306", dbInjected(db, "Endpoint"))
+	verifier.Assert(dbInjected(db, "DSN") == "", "DSN must stay empty")
+}
+
+// dbOpenAuthorityUnixSocket ensures parseDSN host from unix(...) wins over Connector.
+func dbOpenAuthorityUnixSocket() {
+	dsn := "test:test@unix(/tmp/mysql.sock)/test"
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+	verifier.Assert(dbInjected(db, "Endpoint") == "/tmp/mysql.sock",
+		"Endpoint=%q, want /tmp/mysql.sock from parseDSN", dbInjected(db, "Endpoint"))
+	verifier.Assert(dbInjected(db, "DriverName") == "mysql",
+		"DriverName=%q, want mysql", dbInjected(db, "DriverName"))
+	verifier.Assert(dbInjected(db, "DSN") == dsn, "DSN mismatch")
 }

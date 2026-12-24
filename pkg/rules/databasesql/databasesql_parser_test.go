@@ -27,7 +27,7 @@ func TestParseDSNMySQLAuthorityCases(t *testing.T) {
 		{"test:test@tcp(localhost)/test", "localhost", false}, // no port — Open authority case
 		{"test:test@unix(/tmp/mysql.sock)/test", "/tmp/mysql.sock", false},
 		{"test:test@tcp([::1]:3306)/test", "[::1]:3306", false},
-		{"test:test@/test", "", true}, // no parenthesized address
+		{"test:test@/test", "", true},       // no parenthesized address
 		{"test:test@tcp()/test", "", false}, // empty inside parens
 	}
 	for _, tc := range cases {

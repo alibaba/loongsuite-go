@@ -20,7 +20,6 @@ import (
 	"log"
 	"os"
 	"reflect"
-	"strings"
 
 	"github.com/alibaba/loongsuite-go/pkg/testaccess"
 	"github.com/alibaba/loongsuite-go/test/verifier"
@@ -37,36 +36,43 @@ func dbInjected(db *sql.DB, field string) string {
 	return v.String()
 }
 
-func dbMetricCountByOp() map[string]uint64 {
-	counts := map[string]uint64{}
+// dbMetricKey identifies a DB client duration series by operation + attrs.
+type dbMetricKey struct {
+	operation string
+	system    string
+	address   string
+}
+
+func dbMetricCounts() map[dbMetricKey]uint64 {
+	counts := map[dbMetricKey]uint64{}
 	mi, err := testaccess.GetTestMetrics()
 	if err != nil {
-		return counts
+		log.Fatalf("collect DB metrics: %v", err)
 	}
 	mrs, ok := mi.(metricdata.ResourceMetrics)
-	if !ok {
-		return counts
-	}
+	verifier.Assert(ok, "unexpected metrics type %T", mi)
 	for _, sm := range mrs.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			if m.Name != "db.client.request.duration" {
 				continue
 			}
 			hist, ok := m.Data.(metricdata.Histogram[float64])
-			if !ok {
-				continue
-			}
+			verifier.Assert(ok, "db.client.request.duration data type %T, want Histogram[float64]", m.Data)
 			for _, dp := range hist.DataPoints {
 				attrs := dp.Attributes.ToSlice()
-				op := verifier.GetAttribute(attrs, "db.operation.name").AsString()
-				counts[op] += dp.Count
+				key := dbMetricKey{
+					operation: verifier.GetAttribute(attrs, "db.operation.name").AsString(),
+					system:    verifier.GetAttribute(attrs, "db.system.name").AsString(),
+					address:   verifier.GetAttribute(attrs, "server.address").AsString(),
+				}
+				counts[key] += dp.Count
 			}
 		}
 	}
 	return counts
 }
 
-func totalDBMetricCount(counts map[string]uint64) uint64 {
+func totalDBMetricCount(counts map[dbMetricKey]uint64) uint64 {
 	var n uint64
 	for _, c := range counts {
 		n += c
@@ -75,7 +81,7 @@ func totalDBMetricCount(counts map[string]uint64) uint64 {
 }
 
 func verifyDBOperations(openDB func() (*sql.DB, error), expectedAddr, expectedDSN string) {
-	before := dbMetricCountByOp()
+	before := dbMetricCounts()
 	beforeTotal := totalDBMetricCount(before)
 
 	db, err := openDB()
@@ -112,7 +118,9 @@ func verifyDBOperations(openDB func() (*sql.DB, error), expectedAddr, expectedDS
 		verifier.VerifyDbAttributes(stubs[0][0], "ping", "mysql", expectedAddr, "ping", "ping", "", nil)
 		verifier.VerifyDbAttributes(stubs[1][0], "CREATE", "mysql", expectedAddr,
 			"CREATE TABLE IF NOT EXISTS opendb_users (id char(255))", "CREATE", "", nil)
-		verifier.VerifyDbAttributes(stubs[2][0], "SELECT", "mysql", expectedAddr, "SELECT 1", "SELECT", "", nil)
+		// sqlparser synthesizes collection "dual" for SELECT without FROM.
+		verifier.VerifyDbAttributes(stubs[2][0], "SELECT dual", "mysql", expectedAddr,
+			"SELECT 1", "SELECT", "dual", nil)
 
 		for _, tr := range stubs {
 			addr := verifier.GetAttribute(tr[0].Attributes, "server.address").AsString()
@@ -121,48 +129,16 @@ func verifyDBOperations(openDB func() (*sql.DB, error), expectedAddr, expectedDS
 		}
 	}, 3)
 
-	after := dbMetricCountByOp()
+	after := dbMetricCounts()
 	afterTotal := totalDBMetricCount(after)
 	verifier.Assert(afterTotal-beforeTotal == 3,
 		"expected metrics count delta 3, got %d (before=%d after=%d)",
 		afterTotal-beforeTotal, beforeTotal, afterTotal)
 
 	for _, op := range []string{"ping", "CREATE", "SELECT"} {
-		delta := after[op] - before[op]
-		verifier.Assert(delta == 1, "operation %s count delta=%d, want 1", op, delta)
-	}
-
-	// Spot-check metric attributes on the latest datapoints for these ops.
-	mi, err := testaccess.GetTestMetrics()
-	if err != nil {
-		log.Fatal(err)
-	}
-	mrs := mi.(metricdata.ResourceMetrics)
-	found := map[string]bool{}
-	for _, sm := range mrs.ScopeMetrics {
-		for _, m := range sm.Metrics {
-			if m.Name != "db.client.request.duration" {
-				continue
-			}
-			hist := m.Data.(metricdata.Histogram[float64])
-			for _, dp := range hist.DataPoints {
-				attrs := dp.Attributes.ToSlice()
-				op := verifier.GetAttribute(attrs, "db.operation.name").AsString()
-				if op != "ping" && op != "CREATE" && op != "SELECT" {
-					continue
-				}
-				if verifier.GetAttribute(attrs, "db.system.name").AsString() != "mysql" {
-					continue
-				}
-				if verifier.GetAttribute(attrs, "server.address").AsString() != expectedAddr {
-					continue
-				}
-				found[op] = true
-			}
-		}
-	}
-	for _, op := range []string{"ping", "CREATE", "SELECT"} {
-		verifier.Assert(found[op], "missing metric attrs for operation %s", op)
+		key := dbMetricKey{operation: op, system: "mysql", address: expectedAddr}
+		delta := after[key] - before[key]
+		verifier.Assert(delta == 1, "unexpected metric delta for %+v: %d", key, delta)
 	}
 }
 
@@ -249,7 +225,7 @@ func dbOpenAuthorityOverride() {
 func dbOpenDBDisabled() {
 	beforeSpans := testaccess.GetTestSpans().(*tracetest.SpanStubs)
 	beforeLen := len(*beforeSpans)
-	beforeMetrics := totalDBMetricCount(dbMetricCountByOp())
+	beforeMetrics := totalDBMetricCount(dbMetricCounts())
 
 	cfg := mysql.NewConfig()
 	cfg.User = "test"
@@ -301,7 +277,7 @@ func dbOpenDBDisabled() {
 	verifier.Assert(len(*spans) == beforeLen,
 		"expected no new spans when disabled, before=%d after=%d", beforeLen, len(*spans))
 
-	afterMetrics := totalDBMetricCount(dbMetricCountByOp())
+	afterMetrics := totalDBMetricCount(dbMetricCounts())
 	verifier.Assert(afterMetrics == beforeMetrics,
 		"expected no new db metrics when disabled, before=%d after=%d", beforeMetrics, afterMetrics)
 }
@@ -310,7 +286,7 @@ func dbOpenDBDisabled() {
 func dbOpenDBNoOpsNoSpans() {
 	beforeSpans := testaccess.GetTestSpans().(*tracetest.SpanStubs)
 	beforeLen := len(*beforeSpans)
-	beforeMetrics := totalDBMetricCount(dbMetricCountByOp())
+	beforeMetrics := totalDBMetricCount(dbMetricCounts())
 
 	cfg := mysql.NewConfig()
 	cfg.User = "test"
@@ -335,7 +311,7 @@ func dbOpenDBNoOpsNoSpans() {
 	spans := testaccess.GetTestSpans().(*tracetest.SpanStubs)
 	verifier.Assert(len(*spans) == beforeLen,
 		"Open/OpenDB must not create spans, before=%d after=%d", beforeLen, len(*spans))
-	afterMetrics := totalDBMetricCount(dbMetricCountByOp())
+	afterMetrics := totalDBMetricCount(dbMetricCounts())
 	verifier.Assert(afterMetrics == beforeMetrics,
 		"Open/OpenDB must not create metrics, before=%d after=%d", beforeMetrics, afterMetrics)
 }
@@ -355,10 +331,8 @@ func dbOpenDBDSNSecrecy() {
 	db := sql.OpenDB(connector)
 	defer db.Close()
 
-	dsn := dbInjected(db, "DSN")
-	verifier.Assert(dsn == "", "OpenDB DSN must be empty, got %q", dsn)
-	verifier.Assert(!strings.Contains(dsn, "super-secret"),
-		"OpenDB DSN must not contain password")
+	verifier.Assert(dbInjected(db, "DSN") == "",
+		"OpenDB DSN must be empty, got %q", dbInjected(db, "DSN"))
 	verifier.Assert(dbInjected(db, "DriverName") == "mysql", "DriverName=%q", dbInjected(db, "DriverName"))
 	verifier.Assert(dbInjected(db, "Endpoint") == "127.0.0.1:4000",
 		"Endpoint=%q", dbInjected(db, "Endpoint"))

@@ -24,4 +24,4 @@ github.com/tmc/langchaingo/vectorstores下监听GetRelevantDocuments方法，该
 监听github.com/tmc/langchaingo/llms/ollama下GenerateContent方法目前模型response结果只统计TotalTokens值，request值根据填入而定
 
 ### openai：
-监听github.com/tmc/langchaingo/llms/openai下GenerateContent方法目前response结果只统计TotalTokens 值、ReasoningTokens值，request值根据填入而定
+监听github.com/tmc/langchaingo/llms/openai下GenerateContent方法将 PromptTokens 映射为输入 token 数，CompletionTokens 映射为输出 token 数；缺失或非正数的计数不记录。

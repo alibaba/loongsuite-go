@@ -26,4 +26,4 @@ Listen to the GenerateContent method under github.com/tmc/langchaingo/llms/ollam
 
 ### openai：
 
-Listen to the GenerateContent method under github.com/tmc/langchaingo/llms/openai. Currently, the response results only track the TotalTokens and ReasoningTokens values, while the request values depend on the input.
+Listen to the GenerateContent method under github.com/tmc/langchaingo/llms/openai. The response usage maps PromptTokens to input tokens and CompletionTokens to output tokens. Missing or non-positive counts are omitted.

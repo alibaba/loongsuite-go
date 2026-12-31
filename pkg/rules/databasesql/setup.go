@@ -17,6 +17,7 @@ package databasesql
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"log"
 	"os"
 	"strings"
@@ -91,6 +92,36 @@ func afterOpenInstrumentation(call api.CallContext, db *sql.DB, err error) {
 	dsn, ok := data["dsn"]
 	if ok {
 		db.DSN = dsn
+	}
+}
+
+//go:linkname beforeOpenDBInstrumentation database/sql.beforeOpenDBInstrumentation
+func beforeOpenDBInstrumentation(call api.CallContext, c driver.Connector) {
+	if !dbSqlEnabler.Enable() {
+		return
+	}
+	call.SetData(extractConnectorMeta(c))
+}
+
+//go:linkname afterOpenDBInstrumentation database/sql.afterOpenDBInstrumentation
+func afterOpenDBInstrumentation(call api.CallContext, db *sql.DB) {
+	if !dbSqlEnabler.Enable() {
+		return
+	}
+	if db == nil {
+		return
+	}
+	meta, ok := call.GetData().(connectorMeta)
+	if !ok {
+		return
+	}
+	// Best-effort only; sql.Open's afterOpen unconditionally overwrites afterward.
+	// Pure OpenDB path does not set DSN (avoid credentials in metadata).
+	if meta.driverName != "" {
+		db.DriverName = meta.driverName
+	}
+	if meta.endpoint != "" {
+		db.Endpoint = meta.endpoint
 	}
 }
 

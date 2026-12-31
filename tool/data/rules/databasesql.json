@@ -79,6 +79,13 @@
   },
   {
     "ImportPath": "database/sql",
+    "Function": "OpenDB",
+    "OnEnter": "beforeOpenDBInstrumentation",
+    "OnExit": "afterOpenDBInstrumentation",
+    "Path": "github.com/alibaba/loongsuite-go/pkg/rules/databasesql"
+  },
+  {
+    "ImportPath": "database/sql",
     "Function": "PingContext",
     "ReceiverType": "\\*DB",
     "OnEnter": "beforePingContextInstrumentation",

@@ -77,15 +77,11 @@ func openaiGenerateContentOnExit(call api.CallContext, resp *llms.ContentRespons
 		if outputJSON, err := json.Marshal(outputContents); err == nil {
 			response.output = string(outputJSON)
 		}
-		if totalTokensAny, ok1 := resp.Choices[0].GenerationInfo["TotalTokens"]; ok1 {
-			if totalTokens, ok2 := totalTokensAny.(int); ok2 {
-				response.usageOutputTokens = int64(totalTokens)
-			}
+		if promptTokens, ok := resp.Choices[0].GenerationInfo["PromptTokens"].(int); ok {
+			request.usageInputTokens = int64(promptTokens)
 		}
-		if reasoningTokensAny, ok1 := resp.Choices[0].GenerationInfo["ReasoningTokens"]; ok1 {
-			if totalTokens, ok2 := reasoningTokensAny.(int); ok2 {
-				request.usageInputTokens = int64(totalTokens)
-			}
+		if completionTokens, ok := resp.Choices[0].GenerationInfo["CompletionTokens"].(int); ok {
+			response.usageOutputTokens = int64(completionTokens)
 		}
 	}
 

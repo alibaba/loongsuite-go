@@ -76,7 +76,6 @@ func newEmbeddingsOnExit(call api.CallContext, resp *openai.CreateEmbeddingRespo
 		spanAttrs = append(spanAttrs,
 			attribute.Int64("gen_ai.response.time_to_first_token", cost*1000000),
 			attribute.Int64("gen_ai.usage.input_tokens", resp.Usage.PromptTokens),
-			attribute.Int64("gen_ai.usage.output_tokens", resp.Usage.TotalTokens),
 			attribute.Int64("gen_ai.usage.total_tokens", resp.Usage.TotalTokens),
 			attribute.String("gen_ai.response.model", string(resp.Model)),
 		)

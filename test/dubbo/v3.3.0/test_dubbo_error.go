@@ -31,13 +31,8 @@ func main() {
 	sendErrDubboReq(context.Background())
 	// verify trace
 	verifier.WaitAndAssertTraces(func(stubs []tracetest.SpanStubs) {
-		verifier.VerifyRpcClientAttributes(stubs[0][0], "greet.GreetService/Greet", "apache_dubbo", "greet.GreetService", "Greet")
-		verifier.VerifyRpcServerAttributes(stubs[0][1], "greet.GreetService/Greet", "apache_dubbo", "greet.GreetService", "Greet")
-		if stubs[0][0].Status.Code != codes.Error {
-			panic("wrong span status on span 0")
-		}
-		if stubs[0][1].Status.Code != codes.Error {
-			panic("wrong span status on span 1")
+		for _, span := range verifyGreetSpans(stubs[0]) {
+			verifier.Assert(span.Status.Code == codes.Error, "Expected error status on %s span, got %v", span.SpanKind, span.Status.Code)
 		}
 	}, 1)
 }

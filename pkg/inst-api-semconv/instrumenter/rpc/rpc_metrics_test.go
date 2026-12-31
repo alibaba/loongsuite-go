@@ -22,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 	semconv "go.opentelemetry.io/otel/semconv/v1.30.0"
+	"sync"
 	"testing"
 	"time"
 )
@@ -224,4 +225,38 @@ func TestNilServerMeter(t *testing.T) {
 	if err == nil {
 		panic(err)
 	}
+}
+
+func TestConcurrentLazyRpcMetrics(t *testing.T) {
+	reader := metric.NewManualReader()
+	mp := metric.NewMeterProvider(metric.WithReader(reader))
+	InitRpcMetrics(mp.Meter("test-meter"))
+	server := RpcServerMetrics("net.rpc.server")
+	client := RpcClientMetrics("net.rpc.client")
+	attrs := []attribute.KeyValue{
+		attribute.String("server.address", "10.0.0.1:8500"),
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 16; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			ctx := context.Background()
+			start := time.Now()
+			ctx = server.OnBeforeStart(ctx, start)
+			ctx = server.OnBeforeEnd(ctx, []attribute.KeyValue{}, start)
+			server.OnAfterStart(ctx, start)
+			server.OnAfterEnd(ctx, attrs, time.Now())
+		}()
+		go func() {
+			defer wg.Done()
+			ctx := context.Background()
+			start := time.Now()
+			ctx = client.OnBeforeStart(ctx, start)
+			ctx = client.OnBeforeEnd(ctx, []attribute.KeyValue{}, start)
+			client.OnAfterStart(ctx, start)
+			client.OnAfterEnd(ctx, attrs, time.Now())
+		}()
+	}
+	wg.Wait()
 }

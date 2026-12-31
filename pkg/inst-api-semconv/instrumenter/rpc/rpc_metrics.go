@@ -73,9 +73,7 @@ func RpcClientMetrics(key string) *RpcClientMetric {
 	return &RpcClientMetric{key: attribute.Key(key)}
 }
 
-func newRpcServerRequestDurationMeasures(meter metric.Meter) (metric.Float64Histogram, error) {
-	mu.Lock()
-	defer mu.Unlock()
+func newRpcServerRequestDurationMeasuresLocked(meter metric.Meter) (metric.Float64Histogram, error) {
 	if meter == nil {
 		return nil, errors.New("nil meter")
 	}
@@ -89,9 +87,13 @@ func newRpcServerRequestDurationMeasures(meter metric.Meter) (metric.Float64Hist
 	}
 }
 
-func newRpcClientRequestDurationMeasures(meter metric.Meter) (metric.Float64Histogram, error) {
+func newRpcServerRequestDurationMeasures(meter metric.Meter) (metric.Float64Histogram, error) {
 	mu.Lock()
 	defer mu.Unlock()
+	return newRpcServerRequestDurationMeasuresLocked(meter)
+}
+
+func newRpcClientRequestDurationMeasuresLocked(meter metric.Meter) (metric.Float64Histogram, error) {
 	if meter == nil {
 		return nil, errors.New("nil meter")
 	}
@@ -103,6 +105,42 @@ func newRpcClientRequestDurationMeasures(meter metric.Meter) (metric.Float64Hist
 	} else {
 		return d, errors.New(fmt.Sprintf("failed to create rpc.client.request.duration histogram, %v", err))
 	}
+}
+
+func newRpcClientRequestDurationMeasures(meter metric.Meter) (metric.Float64Histogram, error) {
+	mu.Lock()
+	defer mu.Unlock()
+	return newRpcClientRequestDurationMeasuresLocked(meter)
+}
+
+func (h *RpcServerMetric) getServerRequestDuration() metric.Float64Histogram {
+	mu.Lock()
+	defer mu.Unlock()
+	if h.serverRequestDuration != nil {
+		return h.serverRequestDuration
+	}
+	d, err := newRpcServerRequestDurationMeasuresLocked(globalMeter)
+	if err != nil {
+		log.Printf("failed to create serverRequestDuration, err is %v\n", err)
+		return nil
+	}
+	h.serverRequestDuration = d
+	return d
+}
+
+func (h *RpcClientMetric) getClientRequestDuration() metric.Float64Histogram {
+	mu.Lock()
+	defer mu.Unlock()
+	if h.clientRequestDuration != nil {
+		return h.clientRequestDuration
+	}
+	d, err := newRpcClientRequestDurationMeasuresLocked(globalMeter)
+	if err != nil {
+		log.Printf("failed to create clientRequestDuration, err is %v\n", err)
+		return nil
+	}
+	h.clientRequestDuration = d
+	return d
 }
 
 type rpcMetricContext struct {
@@ -129,17 +167,10 @@ func (h *RpcServerMetric) OnAfterEnd(context context.Context, endAttributes []at
 	mc := context.Value(h.key).(rpcMetricContext)
 	startTime, startAttributes := mc.startTime, mc.startAttributes
 	// end attributes should be shadowed by AttrsShadower
-	if h.serverRequestDuration == nil {
-		var err error
-		h.serverRequestDuration, err = newRpcServerRequestDurationMeasures(globalMeter)
-		if err != nil {
-			log.Printf("failed to create serverRequestDuration, err is %v\n", err)
-		}
-	}
 	endAttributes = append(endAttributes, startAttributes...)
 	n, metricsAttrs := utils.Shadow(endAttributes, rpcMetricsConv)
-	if h.serverRequestDuration != nil {
-		h.serverRequestDuration.Record(context, float64(endTime.Sub(startTime).Milliseconds()), metric.WithAttributeSet(attribute.NewSet(metricsAttrs[0:n]...)))
+	if d := h.getServerRequestDuration(); d != nil {
+		d.Record(context, float64(endTime.Sub(startTime).Milliseconds()), metric.WithAttributeSet(attribute.NewSet(metricsAttrs[0:n]...)))
 	}
 }
 
@@ -165,19 +196,11 @@ func (h *RpcClientMetric) OnAfterEnd(context context.Context, endAttributes []at
 	mc := context.Value(h.key).(rpcMetricContext)
 	startTime, startAttributes := mc.startTime, mc.startAttributes
 	// end attributes should be shadowed by AttrsShadower
-	if h.clientRequestDuration == nil {
-		var err error
-		// second change to init the metric
-		h.clientRequestDuration, err = newRpcClientRequestDurationMeasures(globalMeter)
-		if err != nil {
-			log.Printf("failed to create clientRequestDuration, err is %v\n", err)
-		}
-	}
 	endAttributes = append(endAttributes, startAttributes...)
 
 	n, metricsAttrs := utils.Shadow(endAttributes, rpcMetricsConv)
-	if h.clientRequestDuration != nil {
-		h.clientRequestDuration.Record(context, float64(endTime.Sub(startTime).Milliseconds()), metric.WithAttributeSet(attribute.NewSet(metricsAttrs[0:n]...)))
+	if d := h.getClientRequestDuration(); d != nil {
+		d.Record(context, float64(endTime.Sub(startTime).Milliseconds()), metric.WithAttributeSet(attribute.NewSet(metricsAttrs[0:n]...)))
 	}
 }
 

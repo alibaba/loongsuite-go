@@ -54,14 +54,17 @@ func NewServerHandler(opts ...Option) stats.Handler {
 	return h
 }
 
+type serverAddrKey struct{}
+
 type serverHandler struct {
-	serverAddr string
 	*grpcOtelConfig
 }
 
 // TagConn can attach some information to the given context.
 func (h *serverHandler) TagConn(ctx context.Context, info *stats.ConnTagInfo) context.Context {
-	h.serverAddr = info.LocalAddr.String()
+	if info != nil && info.LocalAddr != nil {
+		return context.WithValue(ctx, serverAddrKey{}, info.LocalAddr.String())
+	}
 	return ctx
 }
 
@@ -77,9 +80,10 @@ func (h *serverHandler) TagRPC(ctx context.Context, info *stats.RPCTagInfo) cont
 	if !ok {
 		md = metadata.MD{}
 	}
+	serverAddr, _ := ctx.Value(serverAddrKey{}).(string)
 	nCtx := grpcServerInstrument.Start(ctx, grpcRequest{
 		methodName:    info.FullMethodName,
-		serverAddress: h.serverAddr,
+		serverAddress: serverAddr,
 		propagators: &grpcMetadataSupplier{
 			metadata: &md,
 		},

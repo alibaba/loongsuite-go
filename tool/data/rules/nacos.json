@@ -1,6 +1,6 @@
 [
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client",
     "Function": "CloseClient",
     "ReceiverType": "\\*NamingClient",
@@ -24,18 +24,26 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos2_1_0/service_holder"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client/naming_cache",
     "StructType": "ServiceInfoHolder",
     "FieldName": "OtelReg",
     "FieldType": "interface{}"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/config_client",
     "Function": "CloseClient",
     "ReceiverType": "\\*ConfigClient",
     "OnEnter": "beforeConfigClientClose",
+    "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/config"
+  },
+  {
+    "Version": "[2.3.0,2.3.7)",
+    "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/config_client",
+    "Function": "NewConfigClientWithRamCredentialProvider",
+    "OnEnter": "beforeNewConfigClientWithRamCredentialProvider",
+    "OnExit": "afterNewConfigClient",
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/config"
   },
   {
@@ -47,14 +55,14 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/config"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/config_client",
     "StructType": "ConfigClient",
     "FieldName": "OtelReg",
     "FieldType": "interface{}"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client/naming_http",
     "Function": "CloseClient",
     "ReceiverType": "\\*NamingHttpProxy",
@@ -78,14 +86,14 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos2_1_1/dom"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client/naming_http",
     "StructType": "BeatReactor",
     "FieldName": "OtelReg",
     "FieldType": "interface{}"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/naming_client/naming_grpc",
     "Function": "requestToServer",
     "ReceiverType": "\\*NamingGrpcProxy",
@@ -94,7 +102,7 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/service"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/clients/config_client",
     "Function": "requestProxy",
     "ReceiverType": "\\*ConfigProxy",
@@ -103,7 +111,7 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/config"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/common/nacos_server",
     "Function": "callServer",
     "ReceiverType": "\\*NacosServer",
@@ -112,7 +120,7 @@
     "Path": "github.com/alibaba/loongsuite-go/pkg/rules/nacos/service"
   },
   {
-    "Version": "[2.0.0,2.3.0)",
+    "Version": "[2.0.0,2.3.7)",
     "ImportPath": "github.com/nacos-group/nacos-sdk-go/v2/common/nacos_server",
     "Function": "callConfigServer",
     "ReceiverType": "\\*NacosServer",

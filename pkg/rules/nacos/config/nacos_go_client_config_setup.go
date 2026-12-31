@@ -38,6 +38,11 @@ import (
 	"go.opentelemetry.io/otel/metric"
 )
 
+//go:linkname beforeNewConfigClientWithRamCredentialProvider github.com/nacos-group/nacos-sdk-go/v2/clients/config_client.beforeNewConfigClientWithRamCredentialProvider
+func beforeNewConfigClientWithRamCredentialProvider(call api.CallContext, nc nacos_client.INacosClient, _ interface{}) {
+	beforeNewConfigClient(call, nc)
+}
+
 //go:linkname beforeNewConfigClient github.com/nacos-group/nacos-sdk-go/v2/clients/config_client.beforeNewConfigClient
 func beforeNewConfigClient(call api.CallContext, nc nacos_client.INacosClient) {
 	if !experimental.NacosEnabler.Enable() {

@@ -91,6 +91,7 @@ type einoLLMResponse struct {
 	responseModel         string
 	usageOutputTokens     int64
 	usageTotalTokens      int64
+	hasUsage              bool
 	responseID            string
 	output                string
 }

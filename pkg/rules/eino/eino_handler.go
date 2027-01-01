@@ -76,6 +76,8 @@ func einoModelCallHandler(config ChatModelConfig) *callbacksutils.ModelCallbackH
 			if output != nil {
 				if output.TokenUsage != nil {
 					response.usageOutputTokens = int64(output.TokenUsage.CompletionTokens)
+					response.usageTotalTokens = int64(output.TokenUsage.TotalTokens)
+					response.hasUsage = true
 					request.usageInputTokens = int64(output.TokenUsage.PromptTokens)
 				}
 				if output.Message != nil && output.Message.ResponseMeta != nil {
@@ -136,6 +138,7 @@ func einoModelCallHandler(config ChatModelConfig) *callbacksutils.ModelCallbackH
 					}
 				}
 				if usage != nil {
+					response.hasUsage = true
 					response.usageOutputTokens = int64(usage.CompletionTokens)
 					response.usageTotalTokens = int64(usage.TotalTokens)
 					request.usageInputTokens = int64(usage.PromptTokens)

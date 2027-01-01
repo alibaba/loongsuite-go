@@ -124,14 +124,13 @@ func (l LLMExperimentalAttributeExtractor) OnEnd(attributes []attribute.KeyValue
 	}, attribute.KeyValue{
 		Key:   semconv.GenAIResponseModelKey,
 		Value: attribute.StringValue(l.LLMGetter.GetAIResponseModel(request, response)),
-	}, attribute.KeyValue{
-		Key:   semconv.GenAIUsageInputTokensKey,
-		Value: attribute.Int64Value(l.LLMGetter.GetAIUsageInputTokens(request)),
-	}, attribute.KeyValue{
-		Key:   semconv.GenAIUsageOutputTokensKey,
-		Value: attribute.Int64Value(l.LLMGetter.GetAIUsageOutputTokens(request, response)),
-	}, attribute.String("gen_ai.completion.0.content", response.output),
-		attribute.Int64("gen_ai.usage.total_tokens", response.usageTotalTokens))
+	}, attribute.String("gen_ai.completion.0.content", response.output))
+	if response.hasUsage {
+		attributes = append(attributes,
+			semconv.GenAIUsageInputTokensKey.Int64(l.LLMGetter.GetAIUsageInputTokens(request)),
+			semconv.GenAIUsageOutputTokensKey.Int64(l.LLMGetter.GetAIUsageOutputTokens(request, response)),
+			attribute.Int64("gen_ai.usage.total_tokens", response.usageTotalTokens))
+	}
 
 	return attributes, ctx
 }

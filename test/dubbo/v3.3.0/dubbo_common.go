@@ -22,8 +22,25 @@ import (
 	"dubbo.apache.org/dubbo-go/v3/client"
 	_ "dubbo.apache.org/dubbo-go/v3/imports"
 	"dubbo.apache.org/dubbo-go/v3/protocol"
+	"github.com/alibaba/loongsuite-go/test/verifier"
 	"github.com/dubbogo/gost/log/logger"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
+
+func verifyGreetSpans(spans tracetest.SpanStubs) tracetest.SpanStubs {
+	const name = "greet.GreetService/Greet"
+	// Triple can emit an HTTP POST span between the Dubbo client and server.
+	var rpcSpans tracetest.SpanStubs
+	for _, span := range spans {
+		if span.Name == name {
+			rpcSpans = append(rpcSpans, span)
+		}
+	}
+	verifier.Assert(len(rpcSpans) == 2, "Expected two %s spans, got %d", name, len(rpcSpans))
+	verifier.VerifyRpcClientAttributes(rpcSpans[0], name, "apache_dubbo", "greet.GreetService", "Greet")
+	verifier.VerifyRpcServerAttributes(rpcSpans[1], name, "apache_dubbo", "greet.GreetService", "Greet")
+	return rpcSpans
+}
 
 type GreetTripleServer struct {
 }

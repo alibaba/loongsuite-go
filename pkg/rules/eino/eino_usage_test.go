@@ -20,14 +20,30 @@ import (
 	"time"
 
 	"github.com/alibaba/loongsuite-go/pkg/inst-api-semconv/instrumenter/ai"
+	"github.com/alibaba/loongsuite-go/pkg/inst-api/instrumenter"
 	"github.com/cloudwego/eino/components/model"
 	"github.com/cloudwego/eino/schema"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	"go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	semconv "go.opentelemetry.io/otel/semconv/v1.30.0"
+	"go.opentelemetry.io/otel/trace"
 )
+
+// End finishes metric recording after the span is ended. Signal completion only
+// after delegating to the real instrumenter, including in streaming callbacks.
+type usageTestInstrumenter struct {
+	instrumenter.Instrumenter[einoLLMRequest, einoLLMResponse]
+	done chan struct{}
+}
+
+func (i *usageTestInstrumenter) End(ctx context.Context, req einoLLMRequest, resp einoLLMResponse, err error, options ...trace.SpanEndOption) {
+	i.Instrumenter.End(ctx, req, resp, err, options...)
+	close(i.done)
+}
 
 func TestEinoModelUsage(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
@@ -35,9 +51,6 @@ func TestEinoModelUsage(t *testing.T) {
 	previousTP := otel.GetTracerProvider()
 	previousInstrument := einoLLMInstrument
 	otel.SetTracerProvider(tp)
-	mp := noop.NewMeterProvider()
-	ai.InitAIMetrics(mp.Meter("test"))
-	einoLLMInstrument = BuildEinoLLMInstrumenter()
 	t.Cleanup(func() {
 		einoLLMInstrument = previousInstrument
 		otel.SetTracerProvider(previousTP)
@@ -59,6 +72,12 @@ func TestEinoModelUsage(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			reader := sdkmetric.NewManualReader()
+			mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+			t.Cleanup(func() { _ = mp.Shutdown(context.Background()) })
+			ai.InitAIMetrics(mp.Meter("test"))
+			measured := &usageTestInstrumenter{Instrumenter: BuildEinoLLMInstrumenter(), done: make(chan struct{})}
+			einoLLMInstrument = measured
 			before := len(recorder.Ended())
 			handler := einoModelCallHandler(ChatModelConfig{})
 			ctx := handler.OnStart(context.Background(), nil, nil)
@@ -68,9 +87,10 @@ func TestEinoModelUsage(t *testing.T) {
 			} else {
 				handler.OnEnd(ctx, nil, output)
 			}
-			deadline := time.Now().Add(2 * time.Second)
-			for len(recorder.Ended()) == before && time.Now().Before(deadline) {
-				time.Sleep(time.Millisecond)
+			select {
+			case <-measured.done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("timed out waiting for callback to finish")
 			}
 			spans := recorder.Ended()
 			if len(spans) != before+1 {
@@ -84,6 +104,48 @@ func TestEinoModelUsage(t *testing.T) {
 				got, ok := attrs[key]
 				if ok != tc.present || (ok && (got.Type() != attribute.INT64 || got.AsInt64() != tc.want[i])) {
 					t.Errorf("%s: got %v (present=%v), want %d (present=%v)", key, got, ok, tc.want[i], tc.present)
+				}
+			}
+			var metrics metricdata.ResourceMetrics
+			if err := reader.Collect(context.Background(), &metrics); err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]int64{}
+			var foundUsage bool
+			for _, scope := range metrics.ScopeMetrics {
+				for _, m := range scope.Metrics {
+					if m.Name != "gen_ai.client.token.usage" {
+						continue
+					}
+					foundUsage = true
+					hist, ok := m.Data.(metricdata.Histogram[int64])
+					if !ok {
+						t.Fatalf("expected int64 usage histogram, got %T", m.Data)
+					}
+					for _, dp := range hist.DataPoints {
+						kind, ok := dp.Attributes.Value(semconv.GenAITokenTypeKey)
+						if !ok || dp.Count != 1 {
+							t.Fatalf("invalid token metric: type=%v count=%d", kind, dp.Count)
+						}
+						if _, duplicate := got[kind.AsString()]; duplicate {
+							t.Errorf("duplicate token metric type %s", kind.AsString())
+						}
+						got[kind.AsString()] = dp.Sum
+					}
+				}
+			}
+			if !tc.present {
+				if foundUsage {
+					t.Errorf("unexpected usage metric points: %v", got)
+				}
+				return
+			}
+			if !foundUsage || len(got) != 2 {
+				t.Errorf("expected two token metric points, got %v", got)
+			}
+			for i, kind := range []string{semconv.GenAITokenTypeInput.Value.AsString(), semconv.GenAITokenTypeCompletion.Value.AsString()} {
+				if sum, ok := got[kind]; !ok || sum != tc.want[i] {
+					t.Errorf("token metric %s: got %d (present=%v), want %d", kind, sum, ok, tc.want[i])
 				}
 			}
 		})

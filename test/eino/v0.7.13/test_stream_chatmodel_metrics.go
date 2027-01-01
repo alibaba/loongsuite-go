@@ -42,14 +42,14 @@ func main() {
 			verifier.VerifyGenAIOperationDurationMetricsAttributes(point.DataPoints[0].Attributes.ToSlice(), "chat", "eino", "mock-chat", "mock-chat")
 		},
 		"gen_ai.client.token.usage": func(mrs metricdata.ResourceMetrics) {
-			if len(mrs.ScopeMetrics) <= 0 {
-				panic("No gen_ai.client.token.usage metrics received!")
+			// This mock stream does not deliver any usage. Absence is not zero.
+			for _, scope := range mrs.ScopeMetrics {
+				for _, m := range scope.Metrics {
+					if m.Name == "gen_ai.client.token.usage" {
+						panic("Unexpected token usage metrics for a stream without usage")
+					}
+				}
 			}
-			point := mrs.ScopeMetrics[0].Metrics[0].Data.(metricdata.Histogram[int64])
-			if point.DataPoints[0].Count <= 0 || point.DataPoints[1].Count <= 0 {
-				panic("gen_ai.client.token.usage metrics count is not positive")
-			}
-			verifier.VerifyGenAIOperationDurationMetricsAttributes(point.DataPoints[0].Attributes.ToSlice(), "chat", "eino", "mock-chat", "mock-chat")
 		},
 		"gen_ai.server.time_to_first_token": func(mrs metricdata.ResourceMetrics) {
 			if len(mrs.ScopeMetrics) <= 0 {
